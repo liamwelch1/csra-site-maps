@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<link rel="stylesheet" href="__LIB__/maplibre-gl.css">
+<style>
+  :root{--accent:__ACCENT__;--dark:__DARK__;--soft:__SOFT__;--ink:#181918}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:var(--ink);display:flex;height:100vh}
+  #sidebar{width:380px;min-width:300px;background:var(--soft);overflow-y:auto;border-right:4px solid var(--accent)}
+  header{background:var(--accent);color:#fff;padding:16px 18px}
+  header h1{margin:0;font-size:18px;line-height:1.25}
+  header .sub{color:__SUBCOLOR__;font-size:12px;margin-top:4px;letter-spacing:.04em;text-transform:uppercase}
+  .summary{padding:12px 18px;font-size:13px;line-height:1.45;border-bottom:1px solid #dfe7e2}
+  .summary b{color:var(--dark)}
+  h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dark);margin:16px 18px 6px;border-bottom:2px solid var(--accent);padding-bottom:4px}
+  .card{background:#fff;margin:8px 14px;padding:10px 12px;border-radius:6px;border-left:5px solid #999;cursor:pointer;font-size:12.5px;line-height:1.4;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .card:hover{filter:brightness(.97)}
+  .card .t{font-weight:700;font-size:13.5px}
+  .card .a{color:#5b665f}
+  .card .n{margin-top:4px}
+  .tag{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:3px;margin-left:4px;vertical-align:middle;background:var(--accent);color:#fff}
+  #map{flex:1;position:relative}
+  .panel{position:absolute;z-index:2;background:#fff;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.3);font-size:12px;line-height:1.7;padding:9px 12px}
+  #legend{top:10px;right:10px}
+  #basemaps{bottom:30px;right:10px}
+  .panel .title{font-weight:700;color:var(--dark);margin-bottom:2px}
+  .row{cursor:pointer;user-select:none}
+  .row.off{opacity:.35;text-decoration:line-through}
+  .sw{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:middle;border:2px solid #fff;box-shadow:0 0 0 1px #888}
+  .sq{border-radius:3px}
+  #basemaps label{display:block;cursor:pointer}
+  .pin{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.45),0 1px 4px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff;cursor:pointer}
+  .star{width:30px;height:30px;font-size:15px}
+  .maplibregl-popup-content{font-size:12.5px;line-height:1.45;max-width:290px;padding:12px 14px}
+  .maplibregl-popup-content h3{margin:0 0 4px;font-size:14px;color:var(--dark)}
+  .maplibregl-popup-content a{color:var(--dark);font-weight:600}
+  .foot{font-size:11px;color:#5b665f;padding:10px 18px 20px;line-height:1.4}
+  .foot a{color:var(--dark)}
+  @media(max-width:760px){body{flex-direction:column}#sidebar{width:100%;height:45vh;border-right:0;border-bottom:4px solid var(--accent)}#map{height:55vh}}
+</style>
+</head>
+<body>
+<div id="sidebar">
+  <header><h1>__H1__</h1><div class="sub">__SUB__</div></header>
+  <div class="summary">__SUMMARY__<br><br>Click any card to fly to it. Click legend items to toggle layers.</div>
+  <div id="cards"></div>
+  <div class="foot">__FOOTER__</div>
+</div>
+<div id="map">
+  <div id="legend" class="panel"></div>
+  <div id="basemaps" class="panel">
+    <div class="title">Basemap</div>
+    <label><input type="radio" name="bm" value="sat" checked> Satellite (Esri)</label>
+    <label><input type="radio" name="bm" value="streets"> Streets (Esri)</label>
+    <label><input type="radio" name="bm" value="topo"> Topo (USGS)</label>
+    <label style="margin-top:4px"><input type="checkbox" id="labels" checked> Road &amp; place labels</label>
+  </div>
+</div>
+
+<script type="module">
+import * as maplibregl from '__LIB__/maplibre-gl.mjs';
+
+__DATA__
+
+const C = __COLORS__;
+const labels = __LABELS__;
+const glyph = __GLYPHS__;
+const order = __ORDER__;
+
+const esri = p => `https://server.arcgisonline.com/ArcGIS/rest/services/${p}/MapServer/tile/{z}/{y}/{x}`;
+const style = {
+  version: 8,
+  sources: {
+    sat:     {type:'raster', tiles:[esri('World_Imagery')], tileSize:256, maxzoom:19, attribution:'Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community'},
+    streets: {type:'raster', tiles:[esri('World_Street_Map')], tileSize:256, maxzoom:19, attribution:'&copy; Esri, HERE, Garmin, USGS, OpenStreetMap contributors'},
+    topo:    {type:'raster', tiles:['https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:16, attribution:'USGS The National Map'},
+    roads:   {type:'raster', tiles:[esri('Reference/World_Transportation')], tileSize:256, maxzoom:19},
+    places:  {type:'raster', tiles:[esri('Reference/World_Boundaries_and_Places')], tileSize:256, maxzoom:19}
+  },
+  layers: [
+    {id:'sat', type:'raster', source:'sat'},
+    {id:'streets', type:'raster', source:'streets', layout:{visibility:'none'}},
+    {id:'topo', type:'raster', source:'topo', layout:{visibility:'none'}},
+    {id:'roads', type:'raster', source:'roads'},
+    {id:'places', type:'raster', source:'places'}
+  ]
+};
+
+const bounds = new maplibregl.LngLatBounds();
+data.forEach(d => bounds.extend([d.ll[1], d.ll[0]]));
+
+const map = new maplibregl.Map({container:'map', style, bounds, fitBoundsOptions:{padding:50}, maxZoom:19, attributionControl:{compact:true}});
+map.addControl(new maplibregl.NavigationControl(), 'top-left');
+map.addControl(new maplibregl.ScaleControl({unit:'imperial'}), 'bottom-left');
+map.addControl(new maplibregl.FullscreenControl(), 'top-left');
+
+function circle(lat, lon, r, n=64){
+  const pts=[]; const dLat=r/111320, dLon=r/(111320*Math.cos(lat*Math.PI/180));
+  for(let i=0;i<=n;i++){const a=2*Math.PI*i/n; pts.push([lon+dLon*Math.cos(a), lat+dLat*Math.sin(a)]);}
+  return pts;
+}
+function popupHtml(d){
+  let h=`<h3>${d.n}</h3><div><i>${d.a}</i></div><div style="margin-top:6px">${d.note}</div>`;
+  if(d.url) h+=`<div style="margin-top:6px"><a href="${d.url}" target="_blank" rel="noopener">Listing / branch page ›</a></div>`;
+  return h;
+}
+
+const markers = {}; Object.keys(labels).forEach(g => markers[g]=[]);
+const visible = {}; Object.keys(labels).forEach(g => visible[g]=true);
+const itemRef = [];
+
+map.on('load', () => {
+  // Shaded areas (hotel pockets, opportunity zones)
+  ['hotel','gap'].forEach(g => {
+    if(!labels[g]) return;
+    const feats = data.map((d,i)=>({d,i})).filter(o=>o.d.g===g && o.d.r).map(o=>({type:'Feature', properties:{i:o.i}, geometry:{type:'Polygon', coordinates:[circle(o.d.ll[0],o.d.ll[1],o.d.r)]}}));
+    map.addSource('area-'+g, {type:'geojson', data:{type:'FeatureCollection', features:feats}});
+    map.addLayer({id:'fill-'+g, type:'fill', source:'area-'+g, paint:{'fill-color': g==='hotel'?C.hotel:C.gap, 'fill-opacity': g==='hotel'?0.35:0.12}});
+    map.addLayer({id:'line-'+g, type:'line', source:'area-'+g, paint: g==='gap' ? {'line-color':C.gapLine,'line-width':3,'line-dasharray':[2,1.5]} : {'line-color':C.hotelLine,'line-width':1.5}});
+    map.on('click','fill-'+g, e => {
+      if(g==='gap') return; // gap zones open via their numbered badge
+      const d=data[e.features[0].properties.i];
+      new maplibregl.Popup({offset:6}).setLngLat(e.lngLat).setHTML(popupHtml(d)).addTo(map);
+    });
+    map.on('mouseenter','fill-'+g,()=>map.getCanvas().style.cursor='pointer');
+    map.on('mouseleave','fill-'+g,()=>map.getCanvas().style.cursor='');
+  });
+});
+
+// Point markers (and numbered badges for zones)
+data.forEach((d,i) => {
+  if(d.g==='hotel'){ itemRef[i]={center:[d.ll[1],d.ll[0]]}; return; }
+  const el=document.createElement('div');
+  if(d.g==='gap'){ el.className='pin star'; el.style.background=C.gapBadge; el.textContent=d.rank; }
+  else { el.className='pin'; el.style.background=C[d.g]; el.textContent=glyph[d.g]||''; }
+  const popup=new maplibregl.Popup({offset:16}).setHTML(popupHtml(d));
+  const m=new maplibregl.Marker({element:el}).setLngLat([d.ll[1],d.ll[0]]).setPopup(popup).addTo(map);
+  markers[d.g].push(m); itemRef[i]={marker:m, center:[d.ll[1],d.ll[0]]};
+});
+
+function setGroup(g,on){
+  visible[g]=on;
+  markers[g].forEach(m=> m.getElement().style.display = on?'':'none');
+  ['fill-','line-'].forEach(p=>{ if(map.getLayer(p+g)) map.setLayoutProperty(p+g,'visibility',on?'visible':'none'); });
+  const row=document.querySelector(`#legend .row[data-g="${g}"]`); if(row) row.classList.toggle('off',!on);
+}
+
+// Legend
+const lg=document.getElementById('legend');
+lg.innerHTML='<div class="title">Legend (click to toggle)</div>'+Object.keys(labels).map(g=>{
+  const sw = g==='hotel' ? `background:${C.hotel}` : g==='gap' ? `background:${C.gapBadge};box-shadow:0 0 0 2px ${C.gapLine}` : `background:${C[g]}`;
+  return `<div class="row" data-g="${g}"><span class="sw ${g==='hotel'?'sq':''}" style="${sw}"></span>${labels[g]}</div>`;
+}).join('');
+lg.querySelectorAll('.row').forEach(r=> r.onclick=()=> setGroup(r.dataset.g, !visible[r.dataset.g]));
+
+// Sidebar cards
+const cards=document.getElementById('cards');
+order.forEach(g=>{
+  if(!labels[g]) return;
+  const h=document.createElement('h2'); h.textContent=labels[g]; cards.appendChild(h);
+  data.forEach((d,i)=>{ if(d.g!==g) return;
+    const c=document.createElement('div'); c.className='card';
+    c.style.borderLeftColor = g==='hotel'?C.hotelLine : g==='gap'?C.gapBadge : C[g];
+    c.innerHTML=`<div class="t">${d.n}${d.tag?`<span class="tag">${d.tag}</span>`:''}</div><div class="a">${d.a}</div><div class="n">${d.note}</div>`;
+    c.onclick=()=>{
+      if(!visible[g]) setGroup(g,true);
+      map.flyTo({center:itemRef[i].center, zoom:(g==='gap'||g==='hotel')?13:16.5, speed:1.4});
+      map.once('moveend',()=>{
+        const r=itemRef[i];
+        if(r.marker){ if(!r.marker.getPopup().isOpen()) r.marker.togglePopup(); }
+        else new maplibregl.Popup({offset:6}).setLngLat(r.center).setHTML(popupHtml(d)).addTo(map);
+      });
+    };
+    cards.appendChild(c);
+  });
+});
+
+// Basemap switcher
+document.querySelectorAll('input[name=bm]').forEach(inp=> inp.onchange=()=>{
+  ['sat','streets','topo'].forEach(id=> map.setLayoutProperty(id,'visibility', id===inp.value?'visible':'none'));
+});
+document.getElementById('labels').onchange=e=>{
+  ['roads','places'].forEach(id=> map.setLayoutProperty(id,'visibility', e.target.checked?'visible':'none'));
+};
+</script>
+</body>
+</html>
