@@ -5,6 +5,7 @@ Interactive commercial real estate site maps for the Augusta, North Augusta and 
 | Map | Link | Access |
 |---|---|---|
 | Enterprise Rent-A-Car — Footprint & Gap Analysis | https://liamwelch1.github.io/csra-site-maps/enterprise/ | Password-protected |
+| Wingstop — Store Performance & Gap Analysis | https://liamwelch1.github.io/csra-site-maps/wingstop/ | Password-protected |
 
 ## How the maps are built
 - **Renderer:** MapLibre GL JS 6.22 (vendored in `lib/maplibre/`, no CDN or API key needed)
